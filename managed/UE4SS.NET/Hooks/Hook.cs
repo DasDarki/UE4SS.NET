@@ -1,0 +1,44 @@
+namespace UE4SS.Hooks;
+
+internal sealed class Hook(string functionPath, HookCallback? before, HookCallback? after, Log log, Action<Hook> disposed) : IHook
+{
+    private HookCallback? _before = before;
+    private HookCallback? _after = after;
+
+    public string FunctionPath { get; } = functionPath;
+
+    public HookState State { get; set; } = HookState.Pending;
+
+    public long Token { get; set; }
+
+    public void Invoke(HookPhase phase, HookContext context)
+    {
+        var callback = phase == HookPhase.Before ? _before : _after;
+        if (callback is null || State == HookState.Disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            callback(context);
+        }
+        catch (Exception exception)
+        {
+            log.Error($"Hook {phase} {FunctionPath} failed", exception);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (State == HookState.Disposed)
+        {
+            return;
+        }
+
+        HookDispatcher.Remove(this);
+        _before = null;
+        _after = null;
+        disposed(this);
+    }
+}

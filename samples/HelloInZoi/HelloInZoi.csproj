@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../InZoi.Api/InZoi.Api.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

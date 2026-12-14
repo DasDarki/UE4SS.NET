@@ -1,0 +1,23 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "linux-cross",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "toolchainFile": "${sourceDir}/../RE-UE4SS/cmake/toolchains/xwin-clang-cl-toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Game__Shipping__Win64",
+        "CMAKE_ASM_MASM_COMPILER": { "type": "FILEPATH", "value": "llvm-ml" },
+        "CMAKE_ASM_MASM_FLAGS": "-m64"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "linux-cross",
+      "configurePreset": "linux-cross",
+      "targets": ["UE4SS", "proxy", "DotNetHost"]
+    }
+  ]
+}
