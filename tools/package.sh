@@ -26,9 +26,15 @@ cp "$root/build/native/main.dll" "$host/dlls/"
 bsdtar -xf "$archive" -C "$host/dotnet"
 echo "DotNetHost : 1" > "$output/ue4ss/Mods/mods.txt"
 
-dotnet build "$root/samples/HelloInZoi" --configuration Release --verbosity quiet --nologo
+samples=(InZoi.Api HelloInZoi DeveloperTools)
+if [[ -d "$root/samples/InZoi.Sdk/Generated" ]]; then
+    samples+=(InZoi.Sdk)
+fi
+for sample in "${samples[@]}"; do
+    dotnet build "$root/samples/$sample" --configuration Release --verbosity quiet --nologo
+done
 cp "$root/managed/UE4SS.NET/bin/Release/net10.0"/UE4SS.NET.{dll,pdb,deps.json,runtimeconfig.json} "$host/managed/"
-for sample in InZoi.Api HelloInZoi; do
+for sample in "${samples[@]}"; do
     mkdir -p "$host/mods/$sample"
     cp "$root/samples/$sample/bin/Release/net10.0/"{"$sample.dll","$sample.pdb","$sample.deps.json",mod.json} "$host/mods/$sample/"
 done

@@ -1,0 +1,6 @@
+{
+  "dump": "types.json",
+  "output": "Generated",
+  "namespace": "InZoi.Sdk",
+  "packages": ["/Script/CoreUObject", "/Script/Engine", "/Script/UMG", "/Script/BlueClient", "/Script/BlueUtils", "/Script/BlueUMG"]
+}

@@ -2,7 +2,12 @@ set(TARGET DotNetHost)
 
 add_library(${TARGET} SHARED
     src/ClrHost.cpp
+    src/Containers.cpp
+    src/Hooks.cpp
     src/NativeApi.cpp
+    src/ObjectWatcher.cpp
+    src/Reflection.cpp
+    src/Values.cpp
     src/dllmain.cpp
 )
 

@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using UE4SS.Hooks;
+using UE4SS.Input;
+using UE4SS.Objects;
 
 namespace UE4SS.Runtime;
 
@@ -25,6 +27,7 @@ internal static unsafe class Bootstrap
             managedApi->Tick = &OnTick;
             managedApi->Hook = &OnHook;
             managedApi->Shutdown = &OnShutdown;
+            managedApi->ObjectCreated = &OnObjectCreated;
             lock (Gate)
             {
                 _modManager = new ModManager(new string(modsDirectory));
@@ -61,7 +64,10 @@ internal static unsafe class Bootstrap
                 }
 
                 HookDispatcher.ApplyPendingChanges();
+                ObjectWatchDispatcher.ApplyPendingChanges();
+                OwnedMemory.ReleasePending();
                 GameThread.RunPending();
+                KeyboardDispatcher.Poll();
                 _modManager.Tick(deltaSeconds);
             }
         }
@@ -74,6 +80,13 @@ internal static unsafe class Bootstrap
     [UnmanagedCallersOnly]
     private static void OnHook(long token, int phase, HookFrame* frame) =>
         HookDispatcher.Dispatch(token, (HookPhase)phase, frame);
+
+    [UnmanagedCallersOnly]
+    private static void OnObjectCreated(long token, nint address)
+    {
+        GameThread.Enter();
+        ObjectWatchDispatcher.Dispatch(token, address);
+    }
 
     [UnmanagedCallersOnly]
     private static void OnShutdown()

@@ -6,10 +6,12 @@ namespace UE4SS.Hooks;
 public readonly unsafe ref struct HookContext
 {
     private readonly HookFrame* _frame;
+    private readonly HookScope _scope;
 
-    internal HookContext(HookFrame* frame, HookPhase phase)
+    internal HookContext(HookFrame* frame, HookPhase phase, HookScope scope)
     {
         _frame = frame;
+        _scope = scope;
         Phase = phase;
     }
 
@@ -24,7 +26,7 @@ public readonly unsafe ref struct HookContext
     public T GetArgument<T>(string name)
     {
         var property = PropertyCache.Get(_frame->Function, name);
-        return PropertyValue.Read<T>(property, GetArgumentAddress(property));
+        return PropertyValue.Read<T>(property, new ValueLocation(_scope, GetArgumentAddress(property)));
     }
 
     public void SetArgument<T>(string name, T value)
@@ -33,9 +35,36 @@ public readonly unsafe ref struct HookContext
         PropertyValue.Write(property, GetArgumentAddress(property), value);
     }
 
-    public T GetReturnValue<T>() => PropertyValue.Read<T>(GetReturnProperty(), GetReturnAddress());
+    public T GetReturnValue<T>() => Phase != HookPhase.After
+        ? throw new InvalidOperationException("The return value is only available in an after hook.")
+        : PropertyValue.Read<T>(GetReturnProperty(), new ValueLocation(_scope, GetReturnAddress()));
 
     public void SetReturnValue<T>(T value) => PropertyValue.Write(GetReturnProperty(), GetReturnAddress(), value);
+
+    public void SkipOriginal()
+    {
+        if (Phase != HookPhase.Before)
+        {
+            throw new InvalidOperationException("Only a before hook can skip the original function.");
+        }
+
+        if (Native.Api.SkipOriginal(_frame->Stack) == 0)
+        {
+            throw new NotSupportedException("The original function cannot be skipped for this call.");
+        }
+    }
+
+    public string Describe()
+    {
+        var function = PropertyCache.GetFunction(_frame->Function);
+        var arguments = new List<string>();
+        foreach (var parameter in function.Parameters)
+        {
+            arguments.Add($"{parameter.Name} = {Native.ExportText(parameter.Address, GetArgumentAddress(parameter))}");
+        }
+
+        return $"{Object.Name}.{Function.Name}({string.Join(", ", arguments)})";
+    }
 
     private nint GetArgumentAddress(PropertyLayout property)
     {
@@ -44,16 +73,9 @@ public readonly unsafe ref struct HookContext
     }
 
     private PropertyLayout GetReturnProperty() =>
-        PropertyCache.GetParameters(_frame->Function).FirstOrDefault(property => property.IsReturnValue)
+        PropertyCache.GetFunction(_frame->Function).ReturnValue
         ?? throw new InvalidOperationException("The hooked function has no return value.");
 
-    private nint GetReturnAddress()
-    {
-        if (Phase != HookPhase.After)
-        {
-            throw new InvalidOperationException("The return value is only available in an after hook.");
-        }
-
-        return _frame->Result != 0 ? _frame->Result : throw new InvalidOperationException("The caller discarded the return value.");
-    }
+    private nint GetReturnAddress() =>
+        _frame->Result != 0 ? _frame->Result : throw new InvalidOperationException("The caller discarded the return value.");
 }

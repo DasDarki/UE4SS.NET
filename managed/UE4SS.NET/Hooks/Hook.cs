@@ -11,6 +11,8 @@ internal sealed class Hook(string functionPath, HookCallback? before, HookCallba
 
     public long Token { get; set; }
 
+    public bool Handles(HookPhase phase) => (phase == HookPhase.Before ? _before : _after) is not null;
+
     public void Invoke(HookPhase phase, HookContext context)
     {
         var callback = phase == HookPhase.Before ? _before : _after;

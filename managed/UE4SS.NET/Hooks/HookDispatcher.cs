@@ -54,9 +54,10 @@ internal static class HookDispatcher
     {
         try
         {
-            if (Active.TryGetValue(token, out var hook))
+            if (Active.TryGetValue(token, out var hook) && hook.Handles(phase))
             {
-                hook.Invoke(phase, new HookContext(frame, phase));
+                using var scope = new HookScope();
+                hook.Invoke(phase, new HookContext(frame, phase, scope));
             }
         }
         catch (Exception exception)

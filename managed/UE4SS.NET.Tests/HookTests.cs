@@ -131,6 +131,35 @@ public sealed unsafe class HookTests : IDisposable
         Assert.Contains(FakeEngine.Messages, message => message.Contains(nameof(InvalidCastException)));
     }
 
+    [Fact]
+    public void BeforeHookCanSkipTheOriginalAndProvideAResult()
+    {
+        _hooks.Before(FakeEngine.FunctionPath, context =>
+        {
+            context.SkipOriginal();
+            context.SetReturnValue(7);
+        });
+        HookDispatcher.ApplyPendingChanges();
+        var arguments = stackalloc byte[16];
+        var result = 0;
+
+        FakeEngine.Fire(HookPhase.Before, arguments, &result);
+
+        Assert.Equal((nint)arguments, FakeEngine.SkippedStack);
+        Assert.Equal(7, result);
+    }
+
+    [Fact]
+    public void AfterHookCannotSkipTheOriginal()
+    {
+        _hooks.After(FakeEngine.FunctionPath, context => context.SkipOriginal());
+        HookDispatcher.ApplyPendingChanges();
+
+        FakeEngine.Fire(HookPhase.After, null);
+
+        Assert.Contains(FakeEngine.Messages, message => message.Contains("Only a before hook"));
+    }
+
     private sealed class AttributedTarget
     {
         public int Calls { get; private set; }

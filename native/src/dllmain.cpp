@@ -10,7 +10,9 @@
 #include <Unreal/UEngine.hpp>
 
 #include "ClrHost.hpp"
+#include "Hooks.hpp"
 #include "NativeApi.hpp"
+#include "ObjectWatcher.hpp"
 
 using namespace RC;
 
@@ -65,7 +67,7 @@ namespace UE4SSDotNet
         DotNetHost()
         {
             ModName = STR("DotNetHost");
-            ModVersion = STR("0.1.0");
+            ModVersion = STR("0.2.0");
             ModDescription = STR("Runs C# mods on CoreCLR");
             ModAuthors = STR("DasDarki");
         }
@@ -83,6 +85,7 @@ namespace UE4SSDotNet
                 m_managed_api.shutdown();
             }
             unregister_all_hooks();
+            stop_watching();
         }
 
         auto on_unreal_init() -> void override
@@ -112,6 +115,7 @@ namespace UE4SSDotNet
                     [this](auto&, Unreal::UEngine*, float delta_seconds, bool) {
                         if (m_running)
                         {
+                            report_created_objects(m_managed_api.object_created);
                             m_managed_api.tick(delta_seconds);
                         }
                     },

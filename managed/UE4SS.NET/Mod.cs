@@ -1,4 +1,6 @@
 using UE4SS.Hooks;
+using UE4SS.Input;
+using UE4SS.Objects;
 
 namespace UE4SS;
 
@@ -10,6 +12,8 @@ public abstract class Mod
     private string? _directory;
     private Log? _log;
     private HookRegistry? _hooks;
+    private ObjectWatcher? _objects;
+    private Keyboard? _keyboard;
 
     public string Name => _name ?? throw NotAttached();
 
@@ -18,6 +22,10 @@ public abstract class Mod
     public Log Log => _log ?? throw NotAttached();
 
     public IHookRegistry Hooks => _hooks ?? throw NotAttached();
+
+    public IObjectWatcher Objects => _objects ?? throw NotAttached();
+
+    public IKeyboard Keyboard => _keyboard ?? throw NotAttached();
 
     public CancellationToken Unloading => _unloading.Token;
 
@@ -45,6 +53,8 @@ public abstract class Mod
         _directory = directory;
         _log = new Log(name);
         _hooks = new HookRegistry(_log);
+        _objects = new ObjectWatcher(_log);
+        _keyboard = new Keyboard(_log);
         _hooks.RegisterAttributed(this);
         OnLoad();
     }
@@ -61,6 +71,8 @@ public abstract class Mod
         }
 
         _hooks?.Dispose();
+        _objects?.Dispose();
+        _keyboard?.Dispose();
     }
 
     private void RunCleanup(Action cleanup)

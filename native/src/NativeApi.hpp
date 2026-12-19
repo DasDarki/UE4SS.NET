@@ -4,7 +4,7 @@
 
 namespace UE4SSDotNet
 {
-    constexpr int32_t AbiVersion = 1;
+    constexpr int32_t AbiVersion = 2;
 
     struct ObjectHandle
     {
@@ -22,6 +22,14 @@ namespace UE4SSDotNet
         int32_t bool_byte_offset;
         int32_t bool_field_mask;
         int32_t bool_byte_mask;
+    };
+
+    struct TypeData
+    {
+        int32_t kind;
+        int32_t size;
+        int32_t alignment;
+        uint32_t flags;
     };
 
     struct HookFrame
@@ -42,10 +50,35 @@ namespace UE4SSDotNet
         StringValue = 5,
         NameValue = 6,
         TextValue = 7,
+        ObjectClassName = 8,
+    };
+
+    enum class TypeKind : int32_t
+    {
+        None = 0,
+        Class = 1,
+        Structure = 2,
+        Enumeration = 3,
+        Function = 4,
+    };
+
+    enum class PropertyLink : int32_t
+    {
+        ArrayElement = 0,
+        SetElement = 1,
+        MapKey = 2,
+        MapValue = 3,
+        Structure = 4,
+        Enumeration = 5,
+        ObjectClass = 6,
+        MetaClass = 7,
+        Signature = 8,
+        EnumerationValue = 9,
     };
 
     using ObjectVisitor = void (*)(void* object, void* state);
     using PropertyVisitor = void (*)(void* property, void* state);
+    using EnumerationVisitor = void (*)(const wchar_t* name, int64_t value, void* state);
 
     struct NativeApi
     {
@@ -63,7 +96,7 @@ namespace UE4SSDotNet
         int32_t (*is_a)(void* object, void* object_class);
         void* (*find_function)(void* object, const wchar_t* name);
         int32_t (*find_property)(void* structure, const wchar_t* name, PropertyData* data);
-        void (*visit_properties)(void* structure, PropertyVisitor visitor, void* state);
+        void (*visit_properties)(void* structure, int32_t include_super, PropertyVisitor visitor, void* state);
         int32_t (*get_property)(void* property, PropertyData* data);
         int32_t (*get_parameters_size)(void* function);
         void (*initialize_parameters)(void* function, void* parameters);
@@ -72,6 +105,37 @@ namespace UE4SSDotNet
         void* (*get_hook_argument)(void* stack, void* property);
         int32_t (*register_hook)(void* function, int64_t token);
         void (*unregister_hook)(int64_t token);
+        int32_t (*skip_original)(void* stack);
+        void* (*get_outer)(void* object);
+        void* (*get_super)(void* structure);
+        void* (*get_default_object)(void* object_class);
+        void* (*construct_object)(void* object_class, void* outer);
+        int32_t (*get_type)(void* object, TypeData* data);
+        void (*visit_types)(ObjectVisitor visitor, void* state);
+        void (*visit_functions)(void* structure, ObjectVisitor visitor, void* state);
+        void (*visit_enumeration)(void* enumeration, EnumerationVisitor visitor, void* state);
+        void* (*get_property_link)(void* property, PropertyLink link);
+        int32_t (*initialize_value)(void* property, void* address);
+        void (*destroy_value)(void* property, void* address);
+        int32_t (*copy_value)(void* property, void* destination, const void* source);
+        int32_t (*initialize_structure)(void* structure, void* address);
+        void (*destroy_structure)(void* structure, void* address);
+        int32_t (*copy_structure)(void* structure, void* destination, const void* source);
+        int32_t (*export_text)(void* property, void* address, wchar_t* buffer, int32_t capacity);
+        int32_t (*import_text)(void* property, void* address, const wchar_t* text);
+        int32_t (*array_resize)(void* property, void* address, int32_t count);
+        int32_t (*array_insert)(void* property, void* address, int32_t index, int32_t count);
+        int32_t (*array_remove)(void* property, void* address, int32_t index, int32_t count);
+        int32_t (*container_count)(void* property, void* address);
+        int32_t (*container_capacity)(void* property, void* address);
+        void* (*container_element)(void* property, void* address, int32_t index);
+        void* (*container_value)(void* property, void* address, int32_t index);
+        int32_t (*container_find)(void* property, void* address, const void* key);
+        int32_t (*container_add)(void* property, void* address, const void* key, const void* value);
+        int32_t (*container_remove)(void* property, void* address, int32_t index);
+        int32_t (*container_clear)(void* property, void* address);
+        int32_t (*watch_class)(void* object_class, int64_t token);
+        void (*unwatch_class)(int64_t token);
     };
 
     struct ManagedApi
@@ -79,11 +143,8 @@ namespace UE4SSDotNet
         void (*tick)(float delta_seconds);
         void (*hook)(int64_t token, int32_t phase, const HookFrame* frame);
         void (*shutdown)();
+        void (*object_created)(int64_t token, void* object);
     };
 
     const NativeApi& get_native_api();
-
-    void set_hook_callback(void (*callback)(int64_t token, int32_t phase, const HookFrame* frame));
-
-    void unregister_all_hooks();
 }

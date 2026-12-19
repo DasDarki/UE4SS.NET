@@ -6,7 +6,8 @@ namespace UE4SS.Objects;
 internal static unsafe class PropertyCache
 {
     private static readonly ConcurrentDictionary<(ObjectHandle Structure, string Name), PropertyLayout> Properties = new();
-    private static readonly ConcurrentDictionary<ObjectHandle, PropertyLayout[]> Parameters = new();
+    private static readonly ConcurrentDictionary<(ObjectHandle Class, string Name), ObjectHandle> Functions = new();
+    private static readonly ConcurrentDictionary<ObjectHandle, FunctionLayout> Layouts = new();
 
     public static PropertyLayout Get(nint structure, string name)
     {
@@ -21,21 +22,31 @@ internal static unsafe class PropertyCache
             throw new MissingMemberException(Native.GetString(StringKind.ObjectPath, structure), name);
         }
 
-        return Properties.GetOrAdd((handle, name), PropertyLayout.Create(data));
+        return Properties.GetOrAdd((handle, name), PropertyLayout.Create(data, handle));
     }
 
-    public static PropertyLayout[] GetParameters(nint function)
+    public static nint FindFunction(nint instance, string name)
     {
-        var handle = Native.Api.GetHandle(function);
-        if (Parameters.TryGetValue(handle, out var cached))
+        var key = (Native.Api.GetHandle(Native.Api.GetClass(instance)), name);
+        if (Functions.TryGetValue(key, out var cached) && Native.Api.ResolveHandle(cached) is var known and not 0)
         {
-            return cached;
+            return known;
         }
 
-        var parameters = Native.GetProperties(function)
-            .Select(property => PropertyLayout.Create(Native.GetProperty(property)))
-            .Where(property => property.IsParameter)
-            .ToArray();
-        return Parameters.GetOrAdd(handle, parameters);
+        var function = Native.FindFunction(instance, name);
+        if (function != 0)
+        {
+            Functions[key] = Native.Api.GetHandle(function);
+        }
+
+        return function;
+    }
+
+    public static FunctionLayout GetFunction(nint function)
+    {
+        var handle = Native.Api.GetHandle(function);
+        return Layouts.TryGetValue(handle, out var cached)
+            ? cached
+            : Layouts.GetOrAdd(handle, FunctionLayout.Create(function, handle));
     }
 }

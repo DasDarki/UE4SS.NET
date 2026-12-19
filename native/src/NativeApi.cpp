@@ -1,19 +1,17 @@
+#include "Containers.hpp"
+#include "Guard.hpp"
+#include "Hooks.hpp"
 #include "NativeApi.hpp"
+#include "ObjectWatcher.hpp"
+#include "Reflection.hpp"
+#include "Values.hpp"
 
-#include <algorithm>
-#include <atomic>
 #include <cstring>
-#include <exception>
-#include <memory>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include <DynamicOutput/DynamicOutput.hpp>
-#include <Helpers/String.hpp>
 #include <Unreal/CoreUObject/UObject/Class.hpp>
 #include <Unreal/CoreUObject/UObject/UnrealType.hpp>
-#include <Unreal/FFrame.hpp>
 #include <Unreal/FString.hpp>
 #include <Unreal/FText.hpp>
 #include <Unreal/FWeakObjectPtr.hpp>
@@ -28,45 +26,6 @@ namespace UE4SSDotNet
 {
     namespace
     {
-        struct HookRecord
-        {
-            int64_t token{};
-            FWeakObjectPtr function{};
-            std::pair<int, int> ids{};
-            std::atomic<bool> active{true};
-        };
-
-        std::unordered_map<int64_t, std::unique_ptr<HookRecord>> hook_records{};
-        std::vector<std::unique_ptr<HookRecord>> retired_hook_records{};
-        std::atomic<void (*)(int64_t, int32_t, const HookFrame*)> hook_callback{};
-
-        template <typename Result, typename Callable>
-        Result guarded(const wchar_t* operation, Result fallback, Callable&& callable)
-        {
-            try
-            {
-                return callable();
-            }
-            catch (const std::exception& exception)
-            {
-                Output::send<LogLevel::Error>(STR("[.NET] {} failed: {}\n"), operation, ensure_str(exception.what()));
-            }
-            catch (...)
-            {
-                Output::send<LogLevel::Error>(STR("[.NET] {} failed with an unknown exception\n"), operation);
-            }
-            return fallback;
-        }
-
-        template <typename Callable>
-        void guarded_void(const wchar_t* operation, Callable&& callable)
-        {
-            guarded<int32_t>(operation, 0, [&] {
-                callable();
-                return 1;
-            });
-        }
-
         void fill_property_data(FProperty* property, PropertyData& data)
         {
             data = {};
@@ -105,24 +64,10 @@ namespace UE4SSDotNet
                 return static_cast<const FName*>(source)->ToString();
             case StringKind::TextValue:
                 return static_cast<FText*>(source)->ToString();
+            case StringKind::ObjectClassName:
+                return static_cast<UObject*>(source)->GetClassPrivate()->GetName();
             }
             return {};
-        }
-
-        void fire_hook(HookRecord* record, int32_t phase, UnrealScriptFunctionCallableContext& context)
-        {
-            const auto callback = hook_callback.load();
-            if (!callback || !record->active)
-            {
-                return;
-            }
-            auto* function = record->function.Get();
-            if (!function)
-            {
-                return;
-            }
-            const HookFrame frame{context.Context, function, &context.TheStack, context.RESULT_DECL};
-            callback(record->token, phase, &frame);
         }
 
         void log(int32_t level, const wchar_t* message)
@@ -251,10 +196,10 @@ namespace UE4SSDotNet
             });
         }
 
-        void visit_properties(void* structure, PropertyVisitor visitor, void* state)
+        void visit_properties(void* structure, int32_t include_super, PropertyVisitor visitor, void* state)
         {
             guarded_void(STR("Listing properties"), [&] {
-                for (auto* property : TFieldRange<FProperty>(static_cast<UStruct*>(structure), EFieldIterationFlags::IncludeAll))
+                for (auto* property : TFieldRange<FProperty>(static_cast<UStruct*>(structure), include_super ? EFieldIterationFlags::IncludeAll : EFieldIterationFlags::IncludeDeprecated))
                 {
                     visitor(property, state);
                 }
@@ -308,63 +253,6 @@ namespace UE4SSDotNet
             });
         }
 
-        void* get_hook_argument(void* stack, void* property)
-        {
-            auto& frame = *static_cast<FFrame*>(stack);
-            auto* argument = static_cast<FProperty*>(property);
-            if (argument->HasAnyPropertyFlags(CPF_OutParm))
-            {
-                for (auto* out = frame.OutParms(); out; out = out->NextOutParm)
-                {
-                    if (out->Property == argument)
-                    {
-                        return out->PropAddr;
-                    }
-                }
-            }
-            auto* locals = frame.Locals();
-            return locals ? locals + argument->GetOffset_Internal() : nullptr;
-        }
-
-        int32_t register_hook(void* function, int64_t token)
-        {
-            return guarded<int32_t>(STR("Registering a hook"), 0, [&]() -> int32_t {
-                auto record = std::make_unique<HookRecord>();
-                auto* record_pointer = record.get();
-                record->token = token;
-                record->function = static_cast<UObject*>(function);
-                record->ids = UObjectGlobals::RegisterHook(
-                        static_cast<UFunction*>(function),
-                        [record_pointer](UnrealScriptFunctionCallableContext& context, void*) {
-                            fire_hook(record_pointer, 0, context);
-                        },
-                        [record_pointer](UnrealScriptFunctionCallableContext& context, void*) {
-                            fire_hook(record_pointer, 1, context);
-                        },
-                        nullptr);
-                hook_records.emplace(token, std::move(record));
-                return 1;
-            });
-        }
-
-        void unregister_hook(int64_t token)
-        {
-            const auto iterator = hook_records.find(token);
-            if (iterator == hook_records.end())
-            {
-                return;
-            }
-            auto record = std::move(iterator->second);
-            hook_records.erase(iterator);
-            record->active = false;
-            guarded_void(STR("Unregistering a hook"), [&] {
-                if (auto* function = record->function.Get())
-                {
-                    UObjectGlobals::UnregisterHook(static_cast<UFunction*>(function), record->ids);
-                }
-            });
-            retired_hook_records.emplace_back(std::move(record));
-        }
     }
 
     const NativeApi& get_native_api()
@@ -393,20 +281,38 @@ namespace UE4SSDotNet
                 &get_hook_argument,
                 &register_hook,
                 &unregister_hook,
+                &skip_original,
+                &get_outer,
+                &get_super,
+                &get_default_object,
+                &construct_object,
+                &get_type,
+                &visit_types,
+                &visit_functions,
+                &visit_enumeration,
+                &get_property_link,
+                &initialize_value,
+                &destroy_value,
+                &copy_value,
+                &initialize_structure,
+                &destroy_structure,
+                &copy_structure,
+                &export_text,
+                &import_text,
+                &array_resize,
+                &array_insert,
+                &array_remove,
+                &container_count,
+                &container_capacity,
+                &container_element,
+                &container_value,
+                &container_find,
+                &container_add,
+                &container_remove,
+                &container_clear,
+                &watch_class,
+                &unwatch_class,
         };
         return api;
-    }
-
-    void set_hook_callback(void (*callback)(int64_t token, int32_t phase, const HookFrame* frame))
-    {
-        hook_callback = callback;
-    }
-
-    void unregister_all_hooks()
-    {
-        while (!hook_records.empty())
-        {
-            unregister_hook(hook_records.begin()->first);
-        }
     }
 }

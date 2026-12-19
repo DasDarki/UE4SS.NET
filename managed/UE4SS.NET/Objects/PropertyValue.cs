@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -7,38 +8,20 @@ namespace UE4SS.Objects;
 
 internal static unsafe class PropertyValue
 {
-    private static readonly MethodInfo CreateObjectMethod = GetMethod(nameof(CreateObject));
-    private static readonly MethodInfo WriteStructureMethod = GetMethod(nameof(WriteStructure));
+    private static readonly MethodInfo WriteStructureMethod =
+        typeof(PropertyValue).GetMethod(nameof(WriteStructure), BindingFlags.Static | BindingFlags.NonPublic)!;
 
-    public static T Read<T>(PropertyLayout property, nint address)
-    {
-        if (typeof(T) == typeof(bool))
-        {
-            RequireType<T>(property, property.TypeName == "BoolProperty");
-            return (T)(object)((*(byte*)(address + property.BoolByteOffset) & property.BoolFieldMask) != 0);
-        }
+    public static T Read<T>(PropertyLayout property, ValueLocation location) => ValueMarshaler<T>.Instance.Read(property, location);
 
-        if (typeof(T) == typeof(string))
-        {
-            return (T)(object)Native.GetString(GetStringKind(property), address);
-        }
+    public static bool NeedsOwner<T>(PropertyLayout property) => ValueMarshaler<T>.Instance.NeedsOwner(property);
 
-        if (typeof(T).IsAssignableTo(typeof(UObject)))
-        {
-            RequireType<T>(property, IsObjectPointer(property));
-            var value = UObject.FromAddress(*(nint*)address);
-            return value is null || typeof(T) == typeof(UObject)
-                ? (T)(object)value!
-                : (T)CreateObjectMethod.MakeGenericMethod(typeof(T)).Invoke(null, BindingFlags.DoNotWrapExceptions, null, [value], null)!;
-        }
-
-        RequireType<T>(property, IsCompatible<T>(property));
-        return Unsafe.ReadUnaligned<T>((void*)address);
-    }
+    public static T ReadCopy<T>(PropertyLayout property, nint address) => NeedsOwner<T>(property)
+        ? Read<T>(property, new ValueLocation(OwnedMemory.Copy(property, address), 0))
+        : Read<T>(property, ValueLocation.FromAddress(address));
 
     public static void Write<T>(PropertyLayout property, nint address, T value)
     {
-        if (typeof(T) != typeof(bool) && IsCompatible<T>(property))
+        if (typeof(T) != typeof(bool) && IsBlittable<T>(property))
         {
             Unsafe.WriteUnaligned((void*)address, value);
             return;
@@ -58,14 +41,33 @@ internal static unsafe class PropertyValue
             case "StrProperty" or "NameProperty" or "TextProperty" when value is string text:
                 Native.SetString(GetStringKind(property), address, text);
                 return;
+            case "SoftObjectProperty" or "SoftClassProperty" when value is null or string or UObject:
+                var path = value is UObject asset ? asset.Path : value as string;
+                Native.ImportText(property.Address, address, string.IsNullOrEmpty(path) ? "None" : path);
+                return;
+            case "WeakObjectProperty" when value is null or UObject:
+                *(ObjectHandle*)address = value is UObject weak ? weak.Handle : new ObjectHandle(-1, 0);
+                return;
             case not null when IsObjectPointer(property) && value is null or UObject:
-                *(nint*)address = value is UObject instance ? instance.Address : 0;
+                WriteObject(property, address, (UObject?)value);
+                return;
+            case "StructProperty" when value is UnrealStruct structure:
+                structure.CopyTo(property, address);
                 return;
             case "StructProperty" when value is ValueType:
                 WriteStructureMethod.MakeGenericMethod(value.GetType()).Invoke(null, BindingFlags.DoNotWrapExceptions, null, [property, address, value], null);
                 return;
             case "EnumProperty" or "ByteProperty" when value is Enum or IConvertible and not string:
-                WriteInteger(property, address, Convert.ToInt64(value, CultureInfo.InvariantCulture));
+                WriteInteger(property, address, ToInteger(value));
+                return;
+            case "ArrayProperty" when value is IEnumerable elements and not string:
+                WriteArray(property, address, [.. elements.Cast<object?>()]);
+                return;
+            case "SetProperty" when value is IEnumerable elements and not string:
+                WriteSet(property, address, [.. elements.Cast<object?>()]);
+                return;
+            case "MapProperty" when value is IEnumerable pairs and not string:
+                WriteMap(property, address, [.. pairs.Cast<object?>()]);
                 return;
         }
 
@@ -74,6 +76,139 @@ internal static unsafe class PropertyValue
             throw Mismatch(property, value?.GetType());
         }
 
+        WriteNumber(property, address, number);
+    }
+
+    public static long ReadInteger(PropertyLayout property, nint address) => property.ElementSize switch
+    {
+        1 => *(byte*)address,
+        2 => Unsafe.ReadUnaligned<ushort>((void*)address),
+        4 => Unsafe.ReadUnaligned<int>((void*)address),
+        _ => Unsafe.ReadUnaligned<long>((void*)address)
+    };
+
+    public static bool IsBlittable<T>(PropertyLayout property)
+    {
+        var type = typeof(T);
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<T>() || type.IsEnum || Unsafe.SizeOf<T>() != property.ElementSize)
+        {
+            return false;
+        }
+
+        return property.TypeName switch
+        {
+            "FloatProperty" => type == typeof(float),
+            "DoubleProperty" => type == typeof(double),
+            "Int8Property" => type == typeof(sbyte),
+            "Int16Property" => type == typeof(short),
+            "IntProperty" => type == typeof(int),
+            "Int64Property" => type == typeof(long),
+            "UInt16Property" => type == typeof(ushort),
+            "UInt32Property" => type == typeof(uint),
+            "UInt64Property" => type == typeof(ulong),
+            "ByteProperty" or "EnumProperty" => type == typeof(byte) || type == typeof(ushort) || type == typeof(int) || type == typeof(long),
+            "StructProperty" => !type.IsPrimitive && IsPlainStructure(property),
+            _ => false
+        };
+    }
+
+    public static bool IsObjectPointer(PropertyLayout property) =>
+        property.TypeName is "ObjectProperty" or "ObjectPtrProperty" or "ClassProperty" or "ClassPtrProperty";
+
+    public static StringKind GetStringKind(PropertyLayout property) => property.TypeName switch
+    {
+        "StrProperty" => StringKind.StringValue,
+        "NameProperty" => StringKind.NameValue,
+        "TextProperty" => StringKind.TextValue,
+        _ => throw Mismatch(property, typeof(string))
+    };
+
+    public static void Require<T>(PropertyLayout property, bool compatible)
+    {
+        if (!compatible)
+        {
+            throw Mismatch(property, typeof(T));
+        }
+    }
+
+    public static InvalidCastException Mismatch(PropertyLayout property, Type? type) =>
+        new($"{property.Name} is a {property.TypeName} with {property.ElementSize} bytes and cannot be used as {type?.Name ?? "null"}.");
+
+    private static bool IsPlainStructure(PropertyLayout property)
+    {
+        const ulong plainOldData = 0x40000000;
+        return (property.Flags & plainOldData) != 0;
+    }
+
+    private static long ToInteger(object value) => value is Enum && Enum.GetUnderlyingType(value.GetType()) == typeof(ulong)
+        ? unchecked((long)Convert.ToUInt64(value, CultureInfo.InvariantCulture))
+        : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+
+    private static void WriteObject(PropertyLayout property, nint address, UObject? value)
+    {
+        if (value is null)
+        {
+            *(nint*)address = 0;
+            return;
+        }
+
+        var instance = value.Address;
+        var requiredClass = Native.Api.GetPropertyLink(property.Address, PropertyLink.ObjectClass);
+        if (requiredClass != 0 && Native.Api.IsA(instance, requiredClass) == 0)
+        {
+            throw new InvalidCastException($"{property.Name} cannot store {value.FullName}.");
+        }
+
+        *(nint*)address = instance;
+    }
+
+    private static void WriteArray(PropertyLayout property, nint address, object?[] values)
+    {
+        GameThread.VerifyAccess();
+        Native.Require(Native.Api.ArrayResize(property.Address, address, values.Length), $"Resizing {property.Name}");
+        var element = property.Element;
+        for (var index = 0; index < values.Length; index++)
+        {
+            WriteBoxed(element, ((RawArray*)address)->Data + (nint)index * element.ElementSize, values[index]);
+        }
+    }
+
+    private static void WriteSet(PropertyLayout property, nint address, object?[] values)
+    {
+        var container = new HashContainer(property, ValueLocation.FromAddress(address));
+        container.Clear();
+        foreach (var value in values)
+        {
+            container.Add(value);
+        }
+    }
+
+    private static void WriteMap(PropertyLayout property, nint address, object?[] pairs)
+    {
+        var container = new HashContainer(property, ValueLocation.FromAddress(address));
+        var entries = pairs.Select(pair => GetEntry(property, pair)).ToArray();
+        container.Clear();
+        foreach (var (key, value) in entries)
+        {
+            container.Add(key, value);
+        }
+    }
+
+    private static (object? Key, object? Value) GetEntry(PropertyLayout property, object? pair)
+    {
+        if (pair is DictionaryEntry entry)
+        {
+            return (entry.Key, entry.Value);
+        }
+
+        var type = pair?.GetType();
+        return type is { IsGenericType: true } && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)
+            ? (type.GetProperty("Key")!.GetValue(pair), type.GetProperty("Value")!.GetValue(pair))
+            : throw Mismatch(property, type);
+    }
+
+    private static void WriteNumber(PropertyLayout property, nint address, IConvertible number)
+    {
         var culture = CultureInfo.InvariantCulture;
         switch (property.TypeName)
         {
@@ -105,7 +240,7 @@ internal static unsafe class PropertyValue
                 Unsafe.WriteUnaligned((void*)address, number.ToUInt64(culture));
                 break;
             default:
-                throw Mismatch(property, value.GetType());
+                throw Mismatch(property, number.GetType());
         }
     }
 
@@ -130,64 +265,7 @@ internal static unsafe class PropertyValue
 
     private static void WriteStructure<T>(PropertyLayout property, nint address, T value)
     {
-        RequireType<T>(property, IsCompatible<T>(property));
+        Require<T>(property, IsBlittable<T>(property));
         Unsafe.WriteUnaligned((void*)address, value);
     }
-
-    private static UObject CreateObject<T>(UObject value) where T : UObject, IUnrealObject<T> => value.As<T>();
-
-    private static bool IsCompatible<T>(PropertyLayout property)
-    {
-        var type = typeof(T);
-        if (RuntimeHelpers.IsReferenceOrContainsReferences<T>() || Unsafe.SizeOf<T>() != property.ElementSize)
-        {
-            return false;
-        }
-
-        if (type.IsEnum)
-        {
-            return property.TypeName is "EnumProperty" or "ByteProperty";
-        }
-
-        return property.TypeName switch
-        {
-            "FloatProperty" => type == typeof(float),
-            "DoubleProperty" => type == typeof(double),
-            "Int8Property" => type == typeof(sbyte),
-            "Int16Property" => type == typeof(short),
-            "IntProperty" => type == typeof(int),
-            "Int64Property" => type == typeof(long),
-            "UInt16Property" => type == typeof(ushort),
-            "UInt32Property" => type == typeof(uint),
-            "UInt64Property" => type == typeof(ulong),
-            "ByteProperty" or "EnumProperty" => type == typeof(byte) || type == typeof(ushort) || type == typeof(int) || type == typeof(long),
-            "StructProperty" => !type.IsPrimitive,
-            _ => false
-        };
-    }
-
-    private static bool IsObjectPointer(PropertyLayout property) =>
-        property.TypeName is "ObjectProperty" or "ObjectPtrProperty" or "ClassProperty" or "ClassPtrProperty";
-
-    private static StringKind GetStringKind(PropertyLayout property) => property.TypeName switch
-    {
-        "StrProperty" => StringKind.StringValue,
-        "NameProperty" => StringKind.NameValue,
-        "TextProperty" => StringKind.TextValue,
-        _ => throw Mismatch(property, typeof(string))
-    };
-
-    private static void RequireType<T>(PropertyLayout property, bool compatible)
-    {
-        if (!compatible)
-        {
-            throw Mismatch(property, typeof(T));
-        }
-    }
-
-    private static InvalidCastException Mismatch(PropertyLayout property, Type? type) =>
-        new($"{property.Name} is a {property.TypeName} with {property.ElementSize} bytes and cannot be used as {type?.Name ?? "null"}.");
-
-    private static MethodInfo GetMethod(string name) =>
-        typeof(PropertyValue).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)!;
 }
