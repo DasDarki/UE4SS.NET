@@ -11,6 +11,6 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <ProjectReference Include="../../tools/UE4SS.NET.Generator/UE4SS.NET.Generator.csproj" />
     <ProjectReference Include="../UE4SS.NET/UE4SS.NET.csproj" />
-    <ProjectReference Include="../../samples/HelloInZoi/HelloInZoi.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/HelloWorld/HelloWorld.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

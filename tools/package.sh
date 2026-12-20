@@ -26,10 +26,7 @@ cp "$root/build/native/main.dll" "$host/dlls/"
 bsdtar -xf "$archive" -C "$host/dotnet"
 echo "DotNetHost : 1" > "$output/ue4ss/Mods/mods.txt"
 
-samples=(InZoi.Api HelloInZoi DeveloperTools)
-if [[ -d "$root/samples/InZoi.Sdk/Generated" ]]; then
-    samples+=(InZoi.Sdk)
-fi
+samples=(GameApi HelloWorld DeveloperTools)
 for sample in "${samples[@]}"; do
     dotnet build "$root/samples/$sample" --configuration Release --verbosity quiet --nologo
 done

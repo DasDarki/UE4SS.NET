@@ -1,1 +1,0 @@
-{ "name": "HelloInZoi", "assembly": "HelloInZoi.dll", "dependencies": ["InZoi.Api"] }

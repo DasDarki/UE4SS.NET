@@ -15,8 +15,8 @@ public sealed class DeveloperToolsMod : Mod
 
     protected override void OnLoad()
     {
-        Keyboard.Bind(Key.F6, KeyModifiers.Control, RunTests);
-        Keyboard.Bind(Key.F7, KeyModifiers.Control, WriteDump);
+        Keyboard.Bind(Key.F6, KeyModifiers.Control | KeyModifiers.Shift, RunTests);
+        Keyboard.Bind(Key.F7, KeyModifiers.Control | KeyModifiers.Shift, WriteDump);
         Hooks.After("/Script/Engine.PlayerController:ClientRestart", OnPlayerRestarted);
     }
 

@@ -1,0 +1,1 @@
+{ "name": "HelloWorld", "assembly": "HelloWorld.dll", "dependencies": ["GameApi"] }
