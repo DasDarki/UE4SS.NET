@@ -12,7 +12,7 @@ public sealed class ModManagerTests : IDisposable
     public ModManagerTests()
     {
         FakeEngine.Reset();
-        foreach (var sample in new[] { "InZoi.Api", "HelloInZoi" })
+        foreach (var sample in new[] { "GameApi", "HelloWorld" })
         {
             var target = Directory.CreateDirectory(Path.Combine(_directory, sample)).FullName;
             foreach (var file in Directory.EnumerateFiles(FindSample(sample)))
@@ -30,8 +30,8 @@ public sealed class ModManagerTests : IDisposable
         var manager = new ModManager(_directory);
         manager.LoadAll();
 
-        Assert.Equal(["InZoi.Api", "HelloInZoi"], manager.LoadedMods);
-        Assert.Contains("1:[HelloInZoi] Hello from C#", FakeEngine.Messages);
+        Assert.Equal(["GameApi", "HelloWorld"], manager.LoadedMods);
+        Assert.Contains("1:[HelloWorld] Hello from C#", FakeEngine.Messages);
         manager.UnloadAll();
     }
 
@@ -40,9 +40,9 @@ public sealed class ModManagerTests : IDisposable
     {
         var manager = new ModManager(_directory);
         manager.LoadAll();
-        manager.Reload("InZoi.Api");
+        manager.Reload("GameApi");
 
-        Assert.Equal(["InZoi.Api", "HelloInZoi"], manager.LoadedMods);
+        Assert.Equal(["GameApi", "HelloWorld"], manager.LoadedMods);
         Assert.Equal(2, FakeEngine.Messages.Count(message => message.EndsWith("Hello from C#")));
         Assert.Equal(1, FakeEngine.Messages.Count(message => message.EndsWith("Goodbye from C#")));
         manager.UnloadAll();
@@ -51,12 +51,32 @@ public sealed class ModManagerTests : IDisposable
     [Fact]
     public void ReportsMissingDependencies()
     {
-        Directory.Delete(Path.Combine(_directory, "InZoi.Api"), true);
+        Directory.Delete(Path.Combine(_directory, "GameApi"), true);
         var manager = new ModManager(_directory);
         manager.LoadAll();
 
         Assert.Empty(manager.LoadedMods);
-        Assert.Contains(FakeEngine.Messages, message => message.Contains("InZoi.Api is missing"));
+        Assert.Contains(FakeEngine.Messages, message => message.Contains("GameApi is missing"));
+    }
+
+    [Fact]
+    public void LoadsModsAddedWhileRunning()
+    {
+        var parked = _directory + "-parked";
+        Directory.Move(Path.Combine(_directory, "HelloWorld"), parked);
+        var manager = new ModManager(_directory);
+        manager.LoadAll();
+        Assert.Equal(["GameApi"], manager.LoadedMods);
+
+        Directory.Move(parked, Path.Combine(_directory, "HelloWorld"));
+        for (var check = 0; check < 2; check++)
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(1.1));
+            manager.Tick(0);
+        }
+
+        Assert.Equal(["GameApi", "HelloWorld"], manager.LoadedMods);
+        manager.UnloadAll();
     }
 
     [Fact]

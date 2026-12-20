@@ -7,6 +7,8 @@ internal sealed class ModManager(string modsDirectory)
     private readonly List<LoadedMod> _loadOrder = [];
     private readonly Dictionary<string, DateTime> _loadedVersions = [];
     private readonly Dictionary<string, DateTime> _observedVersions = [];
+    private readonly HashSet<string> _knownManifests = [];
+    private readonly HashSet<string> _newManifests = [];
     private Dictionary<string, (ModManifest Manifest, string Directory)> _available = [];
     private long _lastChangeCheck;
 
@@ -31,6 +33,7 @@ internal sealed class ModManager(string modsDirectory)
         {
             _lastChangeCheck = TimeProvider.System.GetTimestamp();
             ReloadChanged();
+            LoadAdded();
         }
     }
 
@@ -52,6 +55,7 @@ internal sealed class ModManager(string modsDirectory)
     private void Discover()
     {
         _available = [];
+        _knownManifests.Clear();
         if (!Directory.Exists(modsDirectory))
         {
             return;
@@ -65,6 +69,7 @@ internal sealed class ModManager(string modsDirectory)
                 continue;
             }
 
+            _knownManifests.Add(manifestPath);
             try
             {
                 var manifest = ModManifest.Read(manifestPath);
@@ -143,6 +148,26 @@ internal sealed class ModManager(string modsDirectory)
             Log.Runtime.Info($"Reloading {string.Join(", ", changed)}");
             Reload(changed);
         }
+    }
+
+    private void LoadAdded()
+    {
+        var added = Directory.Exists(modsDirectory)
+            ? Directory.EnumerateDirectories(modsDirectory)
+                .Select(directory => Path.Combine(directory, ModManifest.FileName))
+                .Where(path => !_knownManifests.Contains(path) && File.Exists(path))
+                .ToArray()
+            : [];
+        var isStable = added.Length > 0 && _newManifests.SetEquals(added);
+        _newManifests.Clear();
+        if (isStable)
+        {
+            Discover();
+            LoadMissing();
+            return;
+        }
+
+        _newManifests.UnionWith(added);
     }
 
     private void UnloadWhere(Predicate<LoadedMod> predicate)
