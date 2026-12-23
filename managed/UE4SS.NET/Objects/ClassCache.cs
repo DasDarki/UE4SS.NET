@@ -1,14 +1,15 @@
+using System.Runtime.CompilerServices;
 using UE4SS.Runtime;
 
 namespace UE4SS.Objects;
 
 internal static unsafe class ClassCache<T> where T : UObject, IUnrealObject<T>
 {
-    private static ObjectHandle _handle = new(-1, 0);
+    private static StrongBox<ObjectHandle>? _handle;
 
     public static nint Find()
     {
-        var cached = _handle.Index < 0 ? 0 : Native.Api.ResolveHandle(_handle);
+        var cached = Volatile.Read(ref _handle) is { } handle ? Native.Api.ResolveHandle(handle.Value) : 0;
         if (cached != 0)
         {
             return cached;
@@ -17,7 +18,7 @@ internal static unsafe class ClassCache<T> where T : UObject, IUnrealObject<T>
         var address = Native.FindObject(T.ClassPath);
         if (address != 0)
         {
-            _handle = Native.Api.GetHandle(address);
+            Volatile.Write(ref _handle, new StrongBox<ObjectHandle>(Native.Api.GetHandle(address)));
         }
 
         return address;

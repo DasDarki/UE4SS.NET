@@ -160,6 +160,27 @@ public sealed unsafe class HookTests : IDisposable
         Assert.Contains(FakeEngine.Messages, message => message.Contains("Only a before hook"));
     }
 
+    [Fact]
+    public void WarnsOnceAboutCallsOutsideTheGameThread()
+    {
+        var calls = 0;
+        _hooks.Before(FakeEngine.FunctionPath, _ => calls++);
+        HookDispatcher.ApplyPendingChanges();
+        FakeEngine.Fire(HookPhase.Before, null);
+        Assert.DoesNotContain(FakeEngine.Messages, message => message.Contains("outside the game thread"));
+
+        var thread = new Thread(() =>
+        {
+            FakeEngine.Fire(HookPhase.Before, null);
+            FakeEngine.Fire(HookPhase.Before, null);
+        });
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal(3, calls);
+        Assert.Single(FakeEngine.Messages, message => message.StartsWith("2:[Test]") && message.Contains("outside the game thread"));
+    }
+
     private sealed class AttributedTarget
     {
         public int Calls { get; private set; }

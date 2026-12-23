@@ -4,6 +4,7 @@ internal sealed class Hook(string functionPath, HookCallback? before, HookCallba
 {
     private HookCallback? _before = before;
     private HookCallback? _after = after;
+    private int _threadWarnings;
 
     public string FunctionPath { get; } = functionPath;
 
@@ -19,6 +20,11 @@ internal sealed class Hook(string functionPath, HookCallback? before, HookCallba
         if (callback is null || State == HookState.Disposed)
         {
             return;
+        }
+
+        if (!GameThread.IsCurrent && Interlocked.Exchange(ref _threadWarnings, 1) == 0)
+        {
+            log.Warning($"{FunctionPath} is also called outside the game thread. Use GameThread.Post for everything that needs it.");
         }
 
         try
