@@ -4,7 +4,7 @@
 
 namespace UE4SSDotNet
 {
-    constexpr int32_t AbiVersion = 2;
+    constexpr int32_t AbiVersion = 3;
 
     struct ObjectHandle
     {
@@ -136,6 +136,10 @@ namespace UE4SSDotNet
         int32_t (*container_clear)(void* property, void* address);
         int32_t (*watch_class)(void* object_class, int64_t token);
         void (*unwatch_class)(int64_t token);
+        void* (*create_receiver)(int64_t token);
+        void (*release_receiver)(void* receiver);
+        int32_t (*bind_delegate)(void* property, void* owner, void* address, void* receiver);
+        int32_t (*unbind_delegate)(void* property, void* owner, void* address, void* receiver);
     };
 
     struct ManagedApi
@@ -144,6 +148,7 @@ namespace UE4SSDotNet
         void (*hook)(int64_t token, int32_t phase, const HookFrame* frame);
         void (*shutdown)();
         void (*object_created)(int64_t token, void* object);
+        void (*delegate_invoked)(int64_t token, void* parameters);
     };
 
     const NativeApi& get_native_api();

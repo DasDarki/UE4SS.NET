@@ -6,9 +6,9 @@ namespace UE4SS.Hooks;
 public readonly unsafe ref struct HookContext
 {
     private readonly HookFrame* _frame;
-    private readonly HookScope _scope;
+    private readonly CallbackScope _scope;
 
-    internal HookContext(HookFrame* frame, HookPhase phase, HookScope scope)
+    internal HookContext(HookFrame* frame, HookPhase phase, CallbackScope scope)
     {
         _frame = frame;
         _scope = scope;

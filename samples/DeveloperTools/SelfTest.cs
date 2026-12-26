@@ -37,6 +37,7 @@ internal sealed class SelfTest(Mod mod, TestReport report, TypeDump types)
         await report.RunAsync("Native hook skips the original", TestNativeSkipAsync);
         await report.RunAsync("Removed hook stays silent", TestRemovedHookAsync);
         await report.RunAsync("Object watcher", TestObjectWatcherAsync);
+        await report.RunAsync("Multicast delegate", TestMulticastDelegateAsync);
         await RunAsync("Array container", () => TestArray(FindProperty("ArrayProperty")));
         await RunAsync("Map container", () => TestMap(FindProperty("MapProperty")));
         await RunAsync("Set container", () => TestSet(FindProperty("SetProperty")));
@@ -160,6 +161,35 @@ internal sealed class SelfTest(Mod mod, TestReport report, TypeDump types)
         return instance.FullName;
     }
 
+    private async Task<string> TestMulticastDelegateAsync()
+    {
+        const string propertyName = "OnDestroyed";
+        var destroyed = new List<string>();
+        var first = SpawnActor();
+        var second = SpawnActor();
+        mod.Delegates.Bind(first, propertyName, context => destroyed.Add(context.GetArgument<UObject>("DestroyedActor").Name));
+        mod.Delegates.Bind(second, propertyName, context => destroyed.Add(context.Describe())).Dispose();
+        var name = first.Name;
+        first.Call("K2_DestroyActor");
+        second.Call("K2_DestroyActor");
+        await Task.Delay(ActivationDelay);
+        RequireEqual(name, string.Join('|', destroyed));
+        return $"{name} reported its destruction, the removed binding stayed silent";
+    }
+
+    private static UObject SpawnActor()
+    {
+        const string functionName = "BeginDeferredActorSpawnFromClass";
+        var library = FindDefault("GameplayStatics");
+        var unitScale = Math.Call<UnrealStruct>("MakeVector", 1.0, 1.0, 1.0);
+        var location = UnrealStruct.New("/Script/CoreUObject.Vector");
+        var rotation = UnrealStruct.New("/Script/CoreUObject.Rotator");
+        var transform = Math.Call<UnrealStruct>("MakeTransform", location, rotation, unitScale);
+        var parameterCount = Reflector.Describe(Find($"/Script/Engine.GameplayStatics:{functionName}")).Properties!.Count(property => property.Name != "ReturnValue");
+        object?[] arguments = [FindController(), Find("/Script/Engine.TargetPoint"), transform, 1, null, 1];
+        return library.Call<UObject>(functionName, arguments[..parameterCount]);
+    }
+
     private async Task<string> TestScriptHookAsync()
     {
         const string functionName = "UserConstructionScript";
@@ -182,15 +212,15 @@ internal sealed class SelfTest(Mod mod, TestReport report, TypeDump types)
 
     private async Task<string> TestHotReloadAsync()
     {
-        var assembly = Path.Combine(mod.Directory, "..", "HelloInZoi", "HelloInZoi.dll");
+        var assembly = Path.Combine(mod.Directory, "..", "HelloWorld", "HelloWorld.dll");
         if (!File.Exists(assembly))
         {
-            throw new TestSkippedException("HelloInZoi is not installed");
+            throw new TestSkippedException("HelloWorld is not installed");
         }
 
         File.SetLastWriteTimeUtc(assembly, DateTime.UtcNow);
         await Task.Delay(TimeSpan.FromSeconds(4));
-        return "HelloInZoi was touched, the log must show Goodbye and Hello";
+        return "HelloWorld was touched, the log must show Goodbye and Hello";
     }
 
     private static string TestArray((UnrealStruct Owner, PropertyDescription Property) target)

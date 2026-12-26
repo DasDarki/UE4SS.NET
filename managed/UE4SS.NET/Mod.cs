@@ -1,3 +1,4 @@
+using UE4SS.Delegates;
 using UE4SS.Hooks;
 using UE4SS.Input;
 using UE4SS.Objects;
@@ -14,6 +15,7 @@ public abstract class Mod
     private HookRegistry? _hooks;
     private ObjectWatcher? _objects;
     private Keyboard? _keyboard;
+    private DelegateRegistry? _delegates;
 
     public string Name => _name ?? throw NotAttached();
 
@@ -26,6 +28,8 @@ public abstract class Mod
     public IObjectWatcher Objects => _objects ?? throw NotAttached();
 
     public IKeyboard Keyboard => _keyboard ?? throw NotAttached();
+
+    public IDelegateRegistry Delegates => _delegates ?? throw NotAttached();
 
     public CancellationToken Unloading => _unloading.Token;
 
@@ -55,6 +59,7 @@ public abstract class Mod
         _hooks = new HookRegistry(_log);
         _objects = new ObjectWatcher(_log);
         _keyboard = new Keyboard(_log);
+        _delegates = new DelegateRegistry(_log);
         _hooks.RegisterAttributed(this);
         OnLoad();
     }
@@ -73,6 +78,7 @@ public abstract class Mod
         _hooks?.Dispose();
         _objects?.Dispose();
         _keyboard?.Dispose();
+        _delegates?.Dispose();
     }
 
     private void RunCleanup(Action cleanup)

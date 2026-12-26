@@ -10,6 +10,7 @@
 #include <Unreal/UEngine.hpp>
 
 #include "ClrHost.hpp"
+#include "Delegates.hpp"
 #include "Hooks.hpp"
 #include "NativeApi.hpp"
 #include "ObjectWatcher.hpp"
@@ -67,7 +68,7 @@ namespace UE4SSDotNet
         DotNetHost()
         {
             ModName = STR("DotNetHost");
-            ModVersion = STR("0.2.0");
+            ModVersion = STR("0.3.0");
             ModDescription = STR("Runs C# mods on CoreCLR");
             ModAuthors = STR("DasDarki");
         }
@@ -80,12 +81,14 @@ namespace UE4SSDotNet
                 Unreal::Hook::UnregisterCallback(m_tick_callback);
             }
             set_hook_callback(nullptr);
+            set_delegate_callback(nullptr);
             if (m_managed_api.shutdown)
             {
                 m_managed_api.shutdown();
             }
             unregister_all_hooks();
             stop_watching();
+            release_all_receivers();
         }
 
         auto on_unreal_init() -> void override
@@ -110,6 +113,7 @@ namespace UE4SSDotNet
             }
 
             set_hook_callback(m_managed_api.hook);
+            set_delegate_callback(m_managed_api.delegate_invoked);
             m_running = true;
             m_tick_callback = Unreal::Hook::RegisterEngineTickPreCallback(
                     [this](auto&, Unreal::UEngine*, float delta_seconds, bool) {

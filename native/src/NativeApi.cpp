@@ -1,4 +1,5 @@
 #include "Containers.hpp"
+#include "Delegates.hpp"
 #include "Guard.hpp"
 #include "Hooks.hpp"
 #include "NativeApi.hpp"
@@ -312,6 +313,10 @@ namespace UE4SSDotNet
                 &container_clear,
                 &watch_class,
                 &unwatch_class,
+                &create_receiver,
+                &release_receiver,
+                &bind_delegate,
+                &unbind_delegate,
         };
         return api;
     }

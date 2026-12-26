@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using UE4SS.Delegates;
 using UE4SS.Hooks;
 using UE4SS.Input;
 using UE4SS.Objects;
@@ -28,6 +29,7 @@ internal static unsafe class Bootstrap
             managedApi->Hook = &OnHook;
             managedApi->Shutdown = &OnShutdown;
             managedApi->ObjectCreated = &OnObjectCreated;
+            managedApi->DelegateInvoked = &OnDelegateInvoked;
             lock (Gate)
             {
                 _modManager = new ModManager(new string(modsDirectory));
@@ -65,6 +67,7 @@ internal static unsafe class Bootstrap
 
                 HookDispatcher.ApplyPendingChanges();
                 ObjectWatchDispatcher.ApplyPendingChanges();
+                DelegateDispatcher.ReleaseStale();
                 OwnedMemory.ReleasePending();
                 GameThread.RunPending();
                 KeyboardDispatcher.Poll();
@@ -87,6 +90,9 @@ internal static unsafe class Bootstrap
         GameThread.Enter();
         ObjectWatchDispatcher.Dispatch(token, address);
     }
+
+    [UnmanagedCallersOnly]
+    private static void OnDelegateInvoked(long token, nint parameters) => DelegateDispatcher.Dispatch(token, parameters);
 
     [UnmanagedCallersOnly]
     private static void OnShutdown()

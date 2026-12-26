@@ -64,7 +64,7 @@ internal struct HookFrame
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct NativeApi
 {
-    public const int ExpectedAbiVersion = 2;
+    public const int ExpectedAbiVersion = 3;
 
     public int AbiVersion;
     public int Size;
@@ -120,6 +120,10 @@ internal unsafe struct NativeApi
     public delegate* unmanaged<nint, nint, int> ContainerClear;
     public delegate* unmanaged<nint, long, int> WatchClass;
     public delegate* unmanaged<long, void> UnwatchClass;
+    public delegate* unmanaged<long, nint> CreateReceiver;
+    public delegate* unmanaged<nint, void> ReleaseReceiver;
+    public delegate* unmanaged<nint, nint, nint, nint, int> BindDelegate;
+    public delegate* unmanaged<nint, nint, nint, nint, int> UnbindDelegate;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -129,4 +133,5 @@ internal unsafe struct ManagedApi
     public delegate* unmanaged<long, int, HookFrame*, void> Hook;
     public delegate* unmanaged<void> Shutdown;
     public delegate* unmanaged<long, nint, void> ObjectCreated;
+    public delegate* unmanaged<long, nint, void> DelegateInvoked;
 }

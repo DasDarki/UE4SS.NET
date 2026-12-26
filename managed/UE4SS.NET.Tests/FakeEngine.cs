@@ -15,6 +15,8 @@ internal static unsafe class FakeEngine
     public const nint ScoresElement = 0x3004;
     public const nint InventoryProperty = 0x3005;
     public const nint CoinsProperty = 0x3006;
+    public const nint DamagedProperty = 0x3007;
+    public const nint Receiver = 0x6000;
     public const nint DamageProperty = 0x3000;
     public const nint InvincibleProperty = 0x3001;
     public const nint ReturnProperty = 0x3002;
@@ -33,6 +35,7 @@ internal static unsafe class FakeEngine
     {
         [ScoresProperty] = ("Scores", "ArrayProperty", new PropertyData { Property = ScoresProperty, Offset = 0, ElementSize = 16, ArrayDimension = 1 }),
         [InventoryProperty] = ("Inventory", "StructProperty", new PropertyData { Property = InventoryProperty, Offset = 16, ElementSize = 8, ArrayDimension = 1 }),
+        [DamagedProperty] = ("OnDamaged", "MulticastInlineDelegateProperty", new PropertyData { Property = DamagedProperty, Offset = 32, ElementSize = 16, ArrayDimension = 1 }),
         [ScoresElement] = ("Scores", "IntProperty", new PropertyData { Property = ScoresElement, ElementSize = 4, ArrayDimension = 1 })
     };
 
@@ -49,6 +52,10 @@ internal static unsafe class FakeEngine
     public static HashSet<long> RegisteredHooks { get; } = [];
 
     public static Dictionary<long, nint> Watches { get; } = [];
+
+    public static Dictionary<nint, long> Receivers { get; } = [];
+
+    public static HashSet<nint> BoundDelegates { get; } = [];
 
     public static bool FunctionLoaded { get; set; } = true;
 
@@ -90,7 +97,11 @@ internal static unsafe class FakeEngine
             ArrayInsert = &ArrayInsert,
             ArrayRemove = &ArrayRemove,
             WatchClass = &WatchClass,
-            UnwatchClass = &UnwatchClass
+            UnwatchClass = &UnwatchClass,
+            CreateReceiver = &CreateReceiver,
+            ReleaseReceiver = &ReleaseReceiver,
+            BindDelegate = &BindDelegate,
+            UnbindDelegate = &UnbindDelegate
         };
         Native.Bind(&api);
         HookDispatcher.ApplyPendingChanges();
@@ -204,6 +215,7 @@ internal static unsafe class FakeEngine
     {
         (ScoresProperty, PropertyLink.ArrayElement) => ScoresElement,
         (InventoryProperty, PropertyLink.Structure) => Inventory,
+        (DamagedProperty, PropertyLink.Signature) => Function,
         _ => 0
     };
 
@@ -275,6 +287,22 @@ internal static unsafe class FakeEngine
 
     [UnmanagedCallersOnly]
     private static void UnwatchClass(long token) => Watches.Remove(token);
+
+    [UnmanagedCallersOnly]
+    private static nint CreateReceiver(long token)
+    {
+        Receivers[Receiver] = token;
+        return Receiver;
+    }
+
+    [UnmanagedCallersOnly]
+    private static void ReleaseReceiver(nint receiver) => Receivers.Remove(receiver);
+
+    [UnmanagedCallersOnly]
+    private static int BindDelegate(nint property, nint owner, nint address, nint receiver) => BoundDelegates.Add(address) ? 1 : 0;
+
+    [UnmanagedCallersOnly]
+    private static int UnbindDelegate(nint property, nint owner, nint address, nint receiver) => BoundDelegates.Remove(address) ? 1 : 0;
 
     private static void Resize(RawArray* array, int count)
     {

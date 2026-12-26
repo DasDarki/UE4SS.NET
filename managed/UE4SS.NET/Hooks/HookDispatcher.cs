@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using UE4SS.Objects;
 using UE4SS.Runtime;
 
 namespace UE4SS.Hooks;
@@ -56,7 +57,7 @@ internal static class HookDispatcher
         {
             if (Active.TryGetValue(token, out var hook) && hook.Handles(phase))
             {
-                using var scope = new HookScope();
+                using var scope = new CallbackScope();
                 hook.Invoke(phase, new HookContext(frame, phase, scope));
             }
         }

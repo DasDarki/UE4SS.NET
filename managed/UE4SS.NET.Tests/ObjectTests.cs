@@ -79,7 +79,7 @@ public sealed class ObjectTests
     [Fact]
     public void ScopedMemoryIsInvalidAfterTheHook()
     {
-        var scope = new HookScope();
+        var scope = new CallbackScope();
         var location = new ValueLocation(scope, FakeEngine.Player);
         Assert.Equal(FakeEngine.Player, location.Address);
 
