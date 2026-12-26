@@ -6,10 +6,9 @@ C# mods for Unreal Engine games, running on CoreCLR inside a regular UE4SS C++ m
 
 - `native`: the UE4SS mod `DotNetHost`, which starts .NET and exposes Unreal through a C ABI
 - `managed/UE4SS.NET`: the public API, the mod loader and the hook dispatcher
-- `samples/InZoi.Api`: a game specific API built on top of UE4SS.NET
-- `samples/HelloInZoi`: a mod that uses this API
+- `samples/GameApi`: a game specific API built on top of UE4SS.NET
+- `samples/HelloWorld`: a mod that uses this API
 - `samples/DeveloperTools`: self tests that run inside the game and the type dump
-- `samples/InZoi.Sdk`: configuration for the generated inZOI types
 - `tools/UE4SS.NET.Generator`: turns a type dump into C# classes
 
 ## Hooks
@@ -29,6 +28,7 @@ hook.Dispose();
 
 - Registration takes effect on the next tick. Functions that are not loaded yet are retried every second.
 - `HookContext` is only valid during the callback.
+- A hook runs on the thread that calls the function. The log names a hook once when that is not the game thread. Reading and changing arguments works there, everything else belongs into `GameThread.Post`.
 - UFunction hooks only see calls that go through Unreal reflection, not direct C++ calls.
 - `SkipOriginal` in a before hook prevents the original function. `SetReturnValue` then provides the result.
 - `Describe` returns the call with all arguments as text, which helps when exploring a game.
@@ -51,31 +51,59 @@ math.Call("BreakVector", vector, x, new Ref<double>(), new Ref<double>());
 - Copies do not keep the Unreal objects inside them alive.
 - Pass an array as a single argument with a cast: `Call("Name", (object)array)`.
 - `ImportText` hands the text to Unreal without validation. Only use it with text in the format of `ExportText`.
-- Delegates cannot be bound yet.
 
 `Mod.Objects.OnCreated` reports new objects of a class on the next tick. `Mod.Keyboard.Bind` registers key bindings. Both end when the mod unloads.
+
+## Delegates
+
+`Mod.Delegates.Bind` listens to a delegate property of an object, for example the click event of a button:
+
+```csharp
+IDisposable binding = mod.Delegates.Bind(actor, "OnDestroyed", context =>
+{
+    UObject destroyed = context.GetArgument<UObject>("DestroyedActor");
+});
+```
+
+- Multicast, sparse and single delegates work. Binding a single delegate replaces its current target.
+- A binding ends when it is disposed, when its mod unloads or when the object is gone.
+- `SetArgument` and `SetReturnValue` change what the caller gets back.
+- Bindings need a game instance and the game thread. Delegates cannot be passed as function arguments.
+
+## Native code
+
+`UE4SS.Interop` reaches functions that Unreal does not expose through reflection:
+
+- `NativeCode.FindFunction` finds a function of the game by a byte pattern, `NativeCode.GetCallTarget` follows a direct call.
+- `NativeCallback` passes a managed delegate to a parameter of the type `TFunction`.
+- `NativeObject` is an object with virtual methods that native code can call.
+- `UnrealName` converts between text and `FName`.
+
+These calls are not checked. A wrong signature crashes the game, and native code may call back on any thread.
 
 ## Mods
 
 A mod is a folder in `ue4ss/Mods/DotNetHost/mods` with a `mod.json`:
 
 ```json
-{ "name": "HelloInZoi", "assembly": "HelloInZoi.dll", "dependencies": ["InZoi.Api"] }
+{ "name": "HelloWorld", "assembly": "HelloWorld.dll", "dependencies": ["GameApi"] }
 ```
 
 Mods reload when their assembly changes. Reloading a dependency also reloads the mods that use it.
 
 ## Generated types
 
-`DeveloperTools` writes `output/types.json` 10 seconds after a level with a player has loaded, or when Ctrl+F7 is pressed. Ctrl+F6 repeats the self tests, their result is in `output/selftest.txt`.
+`DeveloperTools` writes `output/types.json` 10 seconds after a level with a player has loaded, or when Ctrl+Shift+F7 is pressed. Ctrl+Shift+F6 repeats the self tests, their result is in `output/selftest.txt`.
 
-```bash
-cp <game>/ue4ss/Mods/DotNetHost/mods/DeveloperTools/output/types.json samples/InZoi.Sdk/
-dotnet run --project tools/UE4SS.NET.Generator -- samples/InZoi.Sdk/sdk.json
-tools/package.sh
+The generator needs a configuration. Paths are relative to it, a package includes everything that its types refer to:
+
+```json
+{ "dump": "types.json", "output": "Generated", "namespace": "MyGame.Sdk", "packages": ["/Script/Engine", "/Script/MyGame"] }
 ```
 
-The package contains `InZoi.Sdk` as soon as its types are generated. The dump and the generated files are not part of the repository.
+```bash
+dotnet run --project tools/UE4SS.NET.Generator -- sdk.json
+```
 
 ## Building on Linux
 
