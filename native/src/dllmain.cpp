@@ -68,7 +68,7 @@ namespace UE4SSDotNet
         DotNetHost()
         {
             ModName = STR("DotNetHost");
-            ModVersion = STR("0.3.0");
+            ModVersion = STR("0.4.0");
             ModDescription = STR("Runs C# mods on CoreCLR");
             ModAuthors = STR("DasDarki");
         }

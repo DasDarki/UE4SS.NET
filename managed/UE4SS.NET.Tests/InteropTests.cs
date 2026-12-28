@@ -65,6 +65,45 @@ public sealed unsafe class InteropTests
         }
     }
 
+    [Fact]
+    public void MethodTablesReplaceMethodsOfOneObjectUntilDisposed()
+    {
+        var first = new NativeObject(16, (_, argument) => argument + 1, (_, argument) => argument + 2);
+        var second = new NativeObject(16, (_, argument) => argument + 1);
+        var originalTable = *(nint*)first.Address;
+        var table = new NativeMethodTable(first.Address, 2);
+        var original = (delegate* unmanaged<nint, nint, nint>)table[0];
+        table.Replace(0, new NativeMethod((instance, argument) => original(instance, argument) * 10));
+
+        Assert.Equal(30, CallMethod(first, 0, 2));
+        Assert.Equal(4, CallMethod(first, 1, 2));
+        Assert.Equal(3, CallMethod(second, 0, 2));
+
+        table.Dispose();
+        Assert.Equal(originalTable, *(nint*)first.Address);
+        Assert.Equal(3, CallMethod(first, 0, 2));
+    }
+
+    [Fact]
+    public void ArraysGrowAndKeepTheirElements()
+    {
+        FakeEngine.Reset();
+        nint* array = stackalloc nint[2];
+        array[0] = array[1] = 0;
+
+        for (var coins = 1; coins <= 3; coins++)
+        {
+            NativeArray.Append((nint)array, "/Script/Game.Inventory").Set("Coins", coins);
+        }
+
+        Assert.Equal(3, (int)array[1]);
+        Assert.Equal([1, 2, 3], Enumerable.Range(0, 3).Select(index => ((int*)array[0])[index * 2 + 1]));
+        NativeMemory.Free((void*)array[0]);
+    }
+
+    private static nint CallMethod(NativeObject instance, int index, nint argument) =>
+        ((delegate* unmanaged<nint, nint, nint>)(*(nint**)instance.Address)[index])(instance.Address, argument);
+
     private static void Call(nint* function, nint argument)
     {
         var target = ((delegate* unmanaged<nint, nint>)(*(nint**)function[5])[1])(function[5]);

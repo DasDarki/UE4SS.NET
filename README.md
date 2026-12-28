@@ -77,6 +77,8 @@ IDisposable binding = mod.Delegates.Bind(actor, "OnDestroyed", context =>
 - `NativeCode.FindFunction` finds a function of the game by a byte pattern, `NativeCode.GetCallTarget` follows a direct call.
 - `NativeCallback` passes a managed delegate to a parameter of the type `TFunction`.
 - `NativeObject` is an object with virtual methods that native code can call.
+- `NativeMethodTable` replaces virtual methods of a single object until it is disposed.
+- `NativeArray` appends structs to a `TArray` that native code passes by address.
 - `UnrealName` converts between text and `FName`.
 
 These calls are not checked. A wrong signature crashes the game, and native code may call back on any thread.

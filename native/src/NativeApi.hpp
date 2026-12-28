@@ -4,7 +4,7 @@
 
 namespace UE4SSDotNet
 {
-    constexpr int32_t AbiVersion = 3;
+    constexpr int32_t AbiVersion = 4;
 
     struct ObjectHandle
     {
@@ -140,6 +140,7 @@ namespace UE4SSDotNet
         void (*release_receiver)(void* receiver);
         int32_t (*bind_delegate)(void* property, void* owner, void* address, void* receiver);
         int32_t (*unbind_delegate)(void* property, void* owner, void* address, void* receiver);
+        void* (*reallocate_memory)(void* memory, int64_t size);
     };
 
     struct ManagedApi

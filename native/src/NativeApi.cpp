@@ -13,6 +13,7 @@
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/CoreUObject/UObject/Class.hpp>
 #include <Unreal/CoreUObject/UObject/UnrealType.hpp>
+#include <Unreal/FMemory.hpp>
 #include <Unreal/FString.hpp>
 #include <Unreal/FText.hpp>
 #include <Unreal/FWeakObjectPtr.hpp>
@@ -246,6 +247,13 @@ namespace UE4SSDotNet
             });
         }
 
+        void* reallocate_memory(void* memory, int64_t size)
+        {
+            return guarded<void*>(STR("Allocating memory"), nullptr, [&]() -> void* {
+                return (*GMalloc)->Realloc(memory, static_cast<SIZE_T>(size));
+            });
+        }
+
         int32_t process_event(void* object, void* function, void* parameters)
         {
             return guarded<int32_t>(STR("Calling a function"), 0, [&]() -> int32_t {
@@ -317,6 +325,7 @@ namespace UE4SSDotNet
                 &release_receiver,
                 &bind_delegate,
                 &unbind_delegate,
+                &reallocate_memory,
         };
         return api;
     }

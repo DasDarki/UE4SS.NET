@@ -101,7 +101,8 @@ internal static unsafe class FakeEngine
             CreateReceiver = &CreateReceiver,
             ReleaseReceiver = &ReleaseReceiver,
             BindDelegate = &BindDelegate,
-            UnbindDelegate = &UnbindDelegate
+            UnbindDelegate = &UnbindDelegate,
+            ReallocateMemory = &ReallocateMemory
         };
         Native.Bind(&api);
         HookDispatcher.ApplyPendingChanges();
@@ -117,6 +118,9 @@ internal static unsafe class FakeEngine
             HookDispatcher.Dispatch(token, phase, &frame);
         }
     }
+
+    [UnmanagedCallersOnly]
+    private static nint ReallocateMemory(nint memory, long size) => (nint)NativeMemory.Realloc((void*)memory, (nuint)size);
 
     [UnmanagedCallersOnly]
     private static void WriteLog(int level, char* message) => Messages.Add($"{level}:{new string(message)}");
