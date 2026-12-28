@@ -119,3 +119,15 @@ dotnet test managed/UE4SS.NET.Tests
 ```
 
 The package is created in `artifacts/package`. Copy its content next to the shipping executable. Proton needs the launch option `WINEDLLOVERRIDES="dwmapi=n,b" %command%`.
+
+## Package
+
+```xml
+<PackageReference Include="UE4SS.NET" Version="VERSION" ExcludeAssets="runtime" />
+```
+
+`ExcludeAssets` keeps the assembly out of the mod folder, because the game already has it loaded. A tag such as `v1.2.3` publishes that version to NuGet.
+
+## License
+
+[MIT](LICENSE)
