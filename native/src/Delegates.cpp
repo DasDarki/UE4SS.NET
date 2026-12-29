@@ -92,13 +92,13 @@ namespace UE4SSDotNet
 
         void restore(const Receiver& receiver)
         {
-            auto* object = receiver.object.Get();
+            auto* object = receiver.object.Get(true);
             if (!object)
             {
                 return;
             }
             methods_of(object) = original_methods;
-            if (auto* keeper = receiver.keeper.Get())
+            if (auto* keeper = receiver.keeper.Get(true))
             {
                 auto& objects = get_kept_objects(keeper);
                 for (auto index = objects.Num() - 1; index >= 0; --index)

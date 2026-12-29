@@ -114,7 +114,7 @@ namespace UE4SSDotNet
             {
                 return;
             }
-            auto* function = record->function.Get();
+            auto* function = record->function.Get(true);
             if (!function)
             {
                 return;
@@ -257,7 +257,7 @@ namespace UE4SSDotNet
                 }
                 --script_hook_count;
             }
-            else if (auto* function = record->function.Get())
+            else if (auto* function = record->function.Get(true))
             {
                 UObjectGlobals::UnregisterHook(static_cast<UFunction*>(function), record->ids);
             }

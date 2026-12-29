@@ -12,6 +12,7 @@
 #include <Unreal/UObjectGlobals.hpp>
 
 #include "Guard.hpp"
+#include "LiveObject.hpp"
 
 using namespace RC;
 using namespace RC::Unreal;
@@ -53,7 +54,7 @@ namespace UE4SSDotNet
             const std::shared_lock lock{watches_mutex};
             for (const auto& watch : watches)
             {
-                if (const_cast<UClass*>(parameters.Class)->IsChildOf(watch.object_class) && watch.handle.Get())
+                if (const_cast<UClass*>(parameters.Class)->IsChildOf(watch.object_class) && watch.handle.Get(true))
                 {
                     const std::scoped_lock created_lock{created_objects_mutex};
                     created_objects.emplace_back(watch.token, FWeakObjectPtr{object});
@@ -96,7 +97,7 @@ namespace UE4SSDotNet
         }
         for (const auto& created : pending)
         {
-            if (auto* object = created.object.Get())
+            if (auto* object = find_live_object(created.object))
             {
                 callback(created.token, object);
             }

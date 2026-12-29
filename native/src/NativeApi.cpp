@@ -2,11 +2,13 @@
 #include "Delegates.hpp"
 #include "Guard.hpp"
 #include "Hooks.hpp"
+#include "LiveObject.hpp"
 #include "NativeApi.hpp"
 #include "ObjectWatcher.hpp"
 #include "Reflection.hpp"
 #include "Values.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -101,7 +103,15 @@ namespace UE4SSDotNet
         void* find_first_of(const wchar_t* class_name)
         {
             return guarded<void*>(STR("Finding an instance"), nullptr, [&]() -> void* {
-                return UObjectGlobals::FindFirstOf(class_name);
+                auto* first = UObjectGlobals::FindFirstOf(class_name);
+                if (!first || is_live(first))
+                {
+                    return first;
+                }
+                std::vector<UObject*> objects{};
+                UObjectGlobals::FindAllOf(class_name, objects);
+                const auto live = std::ranges::find_if(objects, [](const UObject* object) { return is_live(object); });
+                return live != objects.end() ? *live : nullptr;
             });
         }
 
@@ -112,7 +122,10 @@ namespace UE4SSDotNet
                 UObjectGlobals::FindAllOf(class_name, objects);
                 for (auto* object : objects)
                 {
-                    visitor(object, state);
+                    if (is_live(object))
+                    {
+                        visitor(object, state);
+                    }
                 }
             });
         }
@@ -129,7 +142,7 @@ namespace UE4SSDotNet
         {
             FWeakObjectPtr weak{};
             weak.Set(handle.index, handle.serial_number);
-            return weak.Get();
+            return find_live_object(weak);
         }
 
         int32_t get_string(StringKind kind, void* source, wchar_t* buffer, int32_t capacity)
