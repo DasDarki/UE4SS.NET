@@ -34,6 +34,13 @@ public unsafe class UnrealStruct(StructLocation location) : IMemoryOwner
         return Native.ExportText(property.Address, Address + property.Offset);
     }
 
+    public void ImportText(string propertyName, string text)
+    {
+        GameThread.VerifyAccess();
+        var property = PropertyCache.Get(location.Structure.Resolve(), propertyName);
+        Native.ImportText(property.Address, Address + property.Offset, text);
+    }
+
     public UnrealStruct Copy() => new(CopyMemory());
 
     public T CopyAs<T>() where T : UnrealStruct, IUnrealStruct<T>

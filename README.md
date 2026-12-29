@@ -50,6 +50,7 @@ math.Call("BreakVector", vector, x, new Ref<double>(), new Ref<double>());
 - Views throw `StaleObjectException` when their object is gone. Views of hook arguments end with the callback, `Copy` keeps a struct.
 - Copies do not keep the Unreal objects inside them alive.
 - Pass an array as a single argument with a cast: `Call("Name", (object)array)`.
+- Reflection does not know the fields that native code writes. Check the size of a structure before you pass `NativeCode.GetAddress` to a native function.
 - `ImportText` hands the text to Unreal without validation. Only use it with text in the format of `ExportText`.
 
 `Mod.Objects.OnCreated` reports new objects of a class on the next tick. `Mod.Keyboard.Bind` registers key bindings. Both end when the mod unloads.

@@ -1,5 +1,6 @@
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using UE4SS.Objects;
 
 namespace UE4SS.Interop;
 
@@ -36,4 +37,6 @@ public static unsafe class NativeCode
         *(byte*)instruction == CallInstruction
             ? instruction + CallInstructionSize + *(int*)(instruction + 1)
             : throw new ArgumentException("There is no direct call at this address.", nameof(instruction));
+
+    public static nint GetAddress(UnrealStruct structure) => structure.Address;
 }
