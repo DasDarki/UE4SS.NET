@@ -5,7 +5,7 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <InvariantGlobalization>true</InvariantGlobalization>
     <PackageId>UE4SS.NET</PackageId>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Authors>DasDarki</Authors>
     <Description>C# mods for Unreal Engine games, running on CoreCLR inside UE4SS.</Description>
     <PackageTags>ue4ss;unreal-engine;modding</PackageTags>
